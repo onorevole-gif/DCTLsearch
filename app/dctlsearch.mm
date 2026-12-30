@@ -80,12 +80,23 @@ void writeFavourites() {
 std::vector<int> shown;                     // indices into entries
 Kept target;                                // the drop-down the window was opened for
 
-// The names come from Resolve's drop-down (it is what gets chosen); the folders from the LUT folder on disk,
-// which Resolve lists sorted by path: two files with the same name are told apart by that order.
+// Resolve's own LUT folder, then the LUT locations added in its preferences (Custom.LUT.Path.1 = /a/folder, and so on).
+NSArray<NSString *> *lutFolders() {
+    NSMutableArray *all = [NSMutableArray arrayWithObject:@"/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT"];
+    NSData *data = [NSData dataWithContentsOfFile:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Preferences/Blackmagic Design/DaVinci Resolve/config.dat"]];
+    NSString *text = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+    for (NSString *l in [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        NSRange equals = [l rangeOfString:@"="];
+        if (![l hasPrefix:@"Custom.LUT.Path."] || [l hasPrefix:@"Custom.LUT.Path.Count"] || equals.location == NSNotFound) continue;
+        NSString *path = [[l substringFromIndex:equals.location + 1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].stringByStandardizingPath;
+        if (path.absolutePath && ![all containsObject:path]) [all addObject:path]; }
+    return all; }
+
+// The names come from Resolve's drop-down (it is what gets chosen); the folders from the LUT folders on disk, which
+// Resolve lists as one, sorted by the path inside them: two files with the same name are told apart by that order.
 void readEntries() {
-    NSString *root = @"/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT";
     std::vector<std::string> paths;
-    for (NSString *p in [NSFileManager.defaultManager enumeratorAtPath:root]) {
+    for (NSString *root in lutFolders()) for (NSString *p in [NSFileManager.defaultManager enumeratorAtPath:root]) {
         NSString *ext = p.pathExtension.lowercaseString;
         if (([ext isEqual:@"dctl"] || [ext isEqual:@"dctle"]) && ![p.lastPathComponent hasPrefix:@"."]) paths.push_back(p.UTF8String); }
     std::sort(paths.begin(), paths.end());
